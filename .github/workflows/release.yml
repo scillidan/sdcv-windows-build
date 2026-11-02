@@ -74,7 +74,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.upstream.outputs.tag }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$TAG")
+          if [ "$CODE" = "200" ]; then
             echo "skip=true" >> $GITHUB_OUTPUT
             echo "Release $TAG already exists, will skip."
           else
@@ -94,11 +98,9 @@ jobs:
 
       - name: Create GitHub Release
         if: success() && !inputs.dryrun && steps.check.outputs.skip == 'false'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${{ steps.upstream.outputs.tag }}"
-          VERSION="${TAG#v}"
-          gh release create "$TAG" \
-            dist/sdcv-windows-x64-${VERSION}.zip \
-            --title "$TAG"
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+        with:
+          tag_name: ${{ steps.upstream.outputs.tag }}
+          name: ${{ steps.upstream.outputs.tag }}
+          files: dist/sdcv-windows-x64-*.zip
+          fail_on_unmatched_files: true
