@@ -2,7 +2,7 @@
 
 Native MinGW64 build of [sdcv](https://github.com/Dushistov/sdcv), with runtime DLLs bundled.
 
-Authors: DeepSeek-V4🧙‍♂️, scillidan🤡
+Authors: DeepSeek-V4🧙, scillidan🤡
 
 ## Patches
 
