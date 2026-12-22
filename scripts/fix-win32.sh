@@ -24,8 +24,8 @@ fi
 # --- Fix 2: stardict_lib.cpp - guard unistd.h ---
 STAR_DICT_LIB="upstream-src/src/stardict_lib.cpp"
 if [ -f "$STAR_DICT_LIB" ]; then
-	if grep -q '#include <unistd.h>' "$STAR_DICT_LIB" && \
-	   ! grep -q '#ifdef _WIN32' "$STAR_DICT_LIB" | head -5 | grep -q "unistd"; then
+	if grep -q '#include <unistd.h>' "$STAR_DICT_LIB" &&
+		! grep -q '#ifdef _WIN32' "$STAR_DICT_LIB" | head -5 | grep -q "unistd"; then
 		echo "  -> Patching src/stardict_lib.cpp (guard unistd.h)"
 		sed -i 's|^#include <unistd.h>|#ifdef _WIN32\n#include <io.h>\n#else\n#include <unistd.h>\n#endif|' "$STAR_DICT_LIB"
 	else
@@ -72,17 +72,13 @@ if [ -f "$STAR_DICT_LIB" ]; then
 	fi
 fi
 
-# --- Fix 6: sdcv.cpp - sync console CP and use binary stdout on Windows ---
-# On Windows, setlocale(LC_ALL, "") sets CRT locale but printf of multibyte
-# strings can still produce mojibake if CRT's text-mode translation interferes.
-# Fix: sync console output CP to system ANSI CP, and set stdout to _O_BINARY
-# so CRT writes bytes verbatim without text-mode processing.
+# --- Fix 6: sdcv.cpp - honor UTF-8 output and use binary stdout on Windows ---
+# The console CP must be selected after parsing --utf8-output. Setting GetACP()
+# before parsing would override the caller's UTF-8 console and cause mojibake.
 SDCV_CPP="upstream-src/src/sdcv.cpp"
 if [ -f "$SDCV_CPP" ]; then
-	if ! grep -q 'sync_console_cp' "$SDCV_CPP"; then
-		echo "  -> Patching src/sdcv.cpp (sync console CP + binary stdout on Windows)"
-
-		# Add includes
+	if ! grep -q '^#include <windows.h>$' "$SDCV_CPP"; then
+		echo "  -> Patching src/sdcv.cpp (Windows console includes)"
 		sed -i '/^#include <glib\/gstdio.h>$/a\
 \
 #ifdef _WIN32\
@@ -90,18 +86,32 @@ if [ -f "$SDCV_CPP" ]; then
 #include <fcntl.h>\
 #include <io.h>\
 #endif' "$SDCV_CPP"
+	fi
 
-		# After setlocale: sync console CP and set stdout to binary mode
+	# Migrate the previous patch, which forced the ANSI CP before option parsing.
+	if grep -q 'SetConsoleOutputCP(GetACP());' "$SDCV_CPP"; then
+		echo "  -> Migrating src/sdcv.cpp (defer console CP selection)"
+		sed -i '/sync_console_cp: ensure console output CP matches CRT locale/d; /SetConsoleOutputCP(GetACP());/d' "$SDCV_CPP"
+	fi
+
+	if ! grep -q '_setmode(_fileno(stdout), _O_BINARY);' "$SDCV_CPP"; then
+		echo "  -> Patching src/sdcv.cpp (binary stdout/stderr on Windows)"
 		sed -i '/^    setlocale(LC_ALL, "");$/a\
 #ifdef _WIN32\
-    /* sync_console_cp: ensure console output CP matches CRT locale */\
-    SetConsoleOutputCP(GetACP());\
     /* binary stdout: prevent CRT from mangling multibyte output */\
     _setmode(_fileno(stdout), _O_BINARY);\
     _setmode(_fileno(stderr), _O_BINARY);\
 #endif' "$SDCV_CPP"
-	else
-		echo "  -> src/sdcv.cpp already patched for console CP sync"
+	fi
+
+	if ! grep -q 'SetConsoleOutputCP(utf8_output ? CP_UTF8 : GetACP());' "$SDCV_CPP"; then
+		echo "  -> Patching src/sdcv.cpp (honor UTF-8 console output)"
+		sed -i '/^    if (show_version) {$/i\
+#ifdef _WIN32\
+    /* sync_console_cp: match the requested output encoding */\
+    SetConsoleOutputCP(utf8_output ? CP_UTF8 : GetACP());\
+#endif\
+' "$SDCV_CPP"
 	fi
 fi
 
