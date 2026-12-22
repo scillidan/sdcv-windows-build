@@ -2,7 +2,7 @@
 
 Native MinGW64 build of [sdcv](https://github.com/Dushistov/sdcv), with runtime DLLs bundled.
 
-Authors: DeepSeek-V4🧙, scillidan🤡
+Authors: DeepSeek-V4🧙, Kimi-K3.1-Pro🧙, scillidan🤡
 
 ## Patches
 
@@ -11,7 +11,18 @@ Authors: DeepSeek-V4🧙, scillidan🤡
 - Add `locale.h` for `setlocale()`
 - `struct stat` → `GStatBuf` (GLib on Windows)
 - `g_utf8_next_char` const fix (GLib 2.80+)
-- Sync console output CP + `_O_BINARY` stdout (fix CJK mojibake)
+- Select console output CP after argument parsing (`-0` → UTF-8, otherwise ACP)
+- Use `_O_BINARY` stdout/stderr (fix CJK mojibake)
+
+## UTF-8 in shell wrappers
+
+In Git Bash/MSYS2 scripts, force UTF-8 at the SDCV boundary with `-0 -1` (`--utf8-output --utf8-input`):
+
+```bash
+sdcv -0 -1 --color --use-dict FreeDict-eng-zho -n apple
+```
+
+Without `-0`, a Windows GBK locale can render IPA and other non-GBK characters as literal `\uXXXX` sequences. A later `iconv -f gbk -t utf-8` cannot recover them: the characters were already replaced during output rendering. Do not add that post-processing step; use the UTF-8 flags for both plain and JSON queries. `-1` also ensures that UTF-8 headword arguments are interpreted correctly.
 
 ## Build
 
