@@ -14,14 +14,19 @@ ENABLE_NLS ?= OFF
 WITH_READLINE ?= OFF
 SDCV_TAG ?= 
 
-# Version: lazy (=) so clone runs first, then tag is re-evaluated
-# Use --exact-match to only match exact tag, avoiding commit hash suffix
-# Fall back to --abbrev=0 which gives the nearest tag without hash
+# Version: use the requested tag when given, otherwise derive from upstream repo
 SDCV_VERSION = $(shell \
-	git -C upstream-src describe --tags --exact-match 2>/dev/null | sed 's/^v//' || \
-	git -C upstream-src describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || \
-	git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || \
-	echo "unknown")
+	if [ -n "$(SDCV_TAG)" ]; then \
+		echo "$(SDCV_TAG)" | sed 's/^v//'; \
+	elif [ -d upstream-src ]; then \
+		git -C upstream-src describe --tags --exact-match 2>/dev/null | sed 's/^v//' || \
+		git -C upstream-src describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || \
+		git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || \
+		echo "unknown"; \
+	else \
+		git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || \
+		echo "unknown"; \
+	fi)
 DIST_NAME = sdcv-windows-x64-$(SDCV_VERSION)
 DIST_ZIP = $(DIST_DIR)/$(DIST_NAME).zip
 
